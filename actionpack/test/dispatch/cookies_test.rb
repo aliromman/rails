@@ -1043,6 +1043,71 @@ class CookiesTest < ActionController::TestCase
     assert cookies.all?
   end
 
+  def test_unchanged_encrypted_cookie_is_not_written_again
+    @request.set_header("action_dispatch.cookies_serializer", :json)
+
+    [true, false].each do |metadata|
+      with_encrypted_cookie_from_last_request("b\u00e4r", use_cookies_with_metadata: metadata) do |jar|
+        jar.encrypted[:foo] = "b\u00e4r"
+        assert_empty written_cookies(jar)
+
+        jar.encrypted[:foo] = "baz"
+        assert_includes written_cookies(jar), "foo="
+        assert_equal "baz", jar.encrypted[:foo]
+      end
+    end
+  end
+
+  def test_unchanged_encrypted_cookie_is_written_again_after_it_was_deleted
+    with_encrypted_cookie_from_last_request("bar") do |jar|
+      jar.delete(:foo)
+      jar.encrypted[:foo] = "bar"
+      assert_includes written_cookies(jar), "foo="
+    end
+  end
+
+  def test_unchanged_encrypted_cookie_is_written_again_to_add_change_or_remove_an_expiry
+    [[nil, 1.hour], [1.hour, 1.hour], [1.hour, nil]].each do |old_expiry, new_expiry|
+      with_encrypted_cookie_from_last_request({ value: "bar", expires: old_expiry }) do |jar|
+        travel 50.minutes
+        jar.encrypted[:foo] = { value: "bar", expires: new_expiry }
+        assert_includes written_cookies(jar), "foo="
+
+        travel 50.minutes
+        assert_equal "bar", jar.encrypted[:foo]
+
+        travel 50.minutes
+        assert_equal !new_expiry, jar.encrypted[:foo] == "bar"
+      ensure
+        travel_back
+      end
+    end
+  end
+
+  def test_unchanged_encrypted_cookie_is_written_again_to_add_its_purpose
+    with_encrypted_cookie_from_last_request("bar", use_cookies_with_metadata: false) do |jar|
+      jar.request.set_header("action_dispatch.use_cookies_with_metadata", true)
+      jar.encrypted[:foo] = "bar"
+      assert_includes written_cookies(jar), "foo="
+    end
+  end
+
+  def test_unchanged_encrypted_cookie_is_written_again_with_a_new_secret
+    with_encrypted_cookie_from_last_request("bar") do |old_jar|
+      jar = ActionDispatch::Cookies::CookieJar.build(@request, old_jar.to_hash)
+      old_secret = jar.request.key_generator.generate_key(jar.request.authenticated_encrypted_cookie_salt, 32)
+      jar.request.set_header("action_dispatch.authenticated_encrypted_cookie_salt", "another salt")
+      jar.request.set_header("action_dispatch.cookies_rotations", ActiveSupport::Messages::RotationConfiguration.new.tap { |r| r.rotate(:encrypted, old_secret) })
+
+      assert_equal "bar", jar.encrypted[:foo]
+      jar.encrypted[:foo] = "bar"
+      assert_includes written_cookies(jar), "foo="
+
+      jar.request.set_header("action_dispatch.cookies_rotations", ActiveSupport::Messages::RotationConfiguration.new)
+      assert_equal "bar", ActionDispatch::Cookies::CookieJar.build(jar.request, jar.to_hash).encrypted[:foo]
+    end
+  end
+
   def test_encrypted_cookie_using_marshal_serializer
     @request.env["action_dispatch.cookies_serializer"] = :marshal
     get :set_encrypted_cookie
@@ -1930,6 +1995,24 @@ class CookiesTest < ActionController::TestCase
   end
 
   private
+    # Yields the cookie jar of a request that sent the encrypted cookie "foo" an
+    # earlier request wrote, and read it.
+    def with_encrypted_cookie_from_last_request(value, use_cookies_with_metadata: true)
+      @request.set_header("action_dispatch.use_cookies_with_metadata", use_cookies_with_metadata)
+      jar = ActionDispatch::Cookies::CookieJar.build(@request, {})
+      jar.encrypted[:foo] = value
+
+      jar = ActionDispatch::Cookies::CookieJar.build(@request, jar.to_hash)
+      assert_equal value.is_a?(Hash) ? value[:value] : value, jar.encrypted[:foo]
+      yield jar
+    end
+
+    def written_cookies(jar)
+      response = ActionDispatch::Response.new
+      jar.write(response)
+      Array(response.headers["Set-Cookie"]).join("\n")
+    end
+
     def key_generator
       @request.env["action_dispatch.key_generator"]
     end

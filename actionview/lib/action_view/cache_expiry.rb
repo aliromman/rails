@@ -34,6 +34,11 @@ module ActionView
         watcher.execute
       end
 
+      # Whether this can be executed without reloading classes and routes.
+      def independent?
+        true
+      end
+
       def rebuild_watcher
         return unless @watcher
         build_watcher

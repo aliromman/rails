@@ -776,6 +776,7 @@ module ActionDispatch
         def parse(name, encrypted_message, purpose: nil)
           rotated = false
           data = encryptor.decrypt_and_verify(encrypted_message, purpose: purpose, on_rotation: -> { rotated = true })
+          (@read_messages ||= {})[name.to_s] = [encrypted_message, purpose, data] unless rotated
           super(name, data, force_reserialize: rotated)
         rescue ActiveSupport::MessageEncryptor::InvalidMessage, ActiveSupport::MessageVerifier::InvalidSignature
           nil
@@ -783,8 +784,20 @@ module ActionDispatch
 
         def commit(name, options)
           super
-          options[:value] = encryptor.encrypt_and_sign(options[:value], **cookie_metadata(name, options))
+          metadata = cookie_metadata(name, options)
+          message = encryptor.encrypt_and_sign(options[:value], **metadata)
+          options[:value] = unchanged_message(name, message, options, metadata[:purpose]) || message
           check_for_overflow!(name, options)
+        end
+
+        # Encrypting the same data twice gives two messages. Returns the one the
+        # request sent when it stands for the same as the new +message+, so that
+        # the cookie isn't written again. One with an expiry would be longer.
+        def unchanged_message(name, message, options, purpose)
+          read_message, read_purpose, data = @read_messages&.[](name.to_s)
+
+          read_message if read_message && !options[:expires] && read_purpose == purpose &&
+            read_message.bytesize == message.bytesize && data.b == options[:value].b
         end
     end
 

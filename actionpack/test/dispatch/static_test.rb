@@ -302,7 +302,26 @@ class StaticTest < ActiveSupport::TestCase
           end
         end
 
-        assert_equal 1, probed.size, path
+        assert_operator probed.size, :<=, 1, path
+      end
+    end
+  end
+
+  def test_checks_a_listed_root_for_changes_at_most_once_a_second
+    with_settled_root do |root|
+      @app = build_app(DummyApp, root)
+      get("/users")
+
+      checked = []
+      stat = File.method(:stat)
+      File.stub(:stat, ->(file) { checked << file; stat.(file) }) do
+        get("/users")
+        assert_empty checked
+
+        seconds_later(1) do
+          2.times { get("/users") }
+        end
+        assert_equal [root], checked
       end
     end
   end
@@ -313,8 +332,10 @@ class StaticTest < ActiveSupport::TestCase
       assert_equal "Hello, World!", get("/added").body
 
       File.write("#{root}/added.html", "added")
-      assert_html "added", get("/added")
-      assert_html "added", get("/added.html")
+      seconds_later(1) do
+        assert_html "added", get("/added")
+        assert_html "added", get("/added.html")
+      end
 
       File.delete("#{root}/added.html")
       assert_equal "Hello, World!", get("/added").body
@@ -472,6 +493,11 @@ class StaticTest < ActiveSupport::TestCase
           yield root
         end
       end
+    end
+
+    def seconds_later(seconds, &block)
+      now = Process.clock_gettime(Process::CLOCK_MONOTONIC) + seconds
+      Process.stub(:clock_gettime, now, &block)
     end
 
     def with_static_file(file)

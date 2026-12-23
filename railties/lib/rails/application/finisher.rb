@@ -2,6 +2,7 @@
 
 require "active_support/core_ext/string/inflections"
 require "active_support/core_ext/array/conversions"
+require "active_support/core_ext/object/try"
 require "active_support/descendants_tracker"
 require "active_support/dependencies"
 
@@ -196,7 +197,16 @@ module Rails
         if config.reloading_enabled?
           if config.reload_classes_only_on_change
             app.reloader.check = lambda do
-              app.reloaders.map(&:updated?).any?
+              updated = app.reloaders.select(&:updated?)
+
+              # Classes and routes don't depend on views, so there is no need to
+              # reload them if nothing else was updated.
+              if updated.any? && updated.all? { |reloader| reloader.try(:independent?) }
+                ActiveSupport::Dependencies.interlock.unloading { updated.each(&:execute) }
+                false
+              else
+                updated.any?
+              end
             end
           else
             app.reloader.check = lambda { true }

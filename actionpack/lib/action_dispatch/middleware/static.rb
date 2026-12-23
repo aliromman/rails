@@ -180,7 +180,8 @@ module ActionDispatch
       # The downcased names of the root directory's entries, with and without
       # their extensions: "index.html.gz" gives "index.html.gz", "index.html" and
       # "index". Adding, removing or renaming an entry changes the times in the
-      # directory's status, so the names are kept until it changes.
+      # directory's status, so the names are kept until it changes, which is checked
+      # at most once a second.
       #
       # Returns nil when the names can't be relied on: on Windows, where the change
       # time is the creation time, when an entry could go by another name than the
@@ -189,10 +190,16 @@ module ActionDispatch
       def root_names
         return if Gem.win_platform? || frozen?
 
+        now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        listed_status, names, checked_at = @root_listing
+        return names if checked_at && now - checked_at < 1
+
         stat = File.stat(@root)
         status = [stat.dev, stat.ino, stat.mtime, stat.ctime]
-        listed_status, names = @root_listing
-        return names if status == listed_status
+        if status == listed_status
+          @root_listing = [status, names, now].freeze
+          return names
+        end
         return if Time.now - [stat.mtime, stat.ctime].max < 2
 
         entries = Dir.children(@root)
@@ -203,7 +210,7 @@ module ActionDispatch
             set << name while name = name[/.+(?=\.)/m]
           end
         end
-        @root_listing = [status, names].freeze
+        @root_listing = [status, names, now].freeze
         names
       rescue SystemCallError
         nil

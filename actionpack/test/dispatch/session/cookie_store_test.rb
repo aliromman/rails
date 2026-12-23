@@ -211,6 +211,23 @@ class CookieStoreTest < ActionDispatch::IntegrationTest
     end
   end
 
+  def test_doesnt_write_session_cookie_again_if_session_is_read_but_unchanged
+    with_test_route_set do
+      get "/set_session_value"
+      assert_not_nil headers["Set-Cookie"]
+
+      get "/get_session_value"
+      assert_equal 'foo: "bar"', response.body
+      assert_nil headers["Set-Cookie"]
+
+      get "/set_session_value"
+      assert_nil headers["Set-Cookie"]
+
+      get "/call_reset_session"
+      assert_not_nil headers["Set-Cookie"]
+    end
+  end
+
   def test_setting_session_value_after_session_reset
     with_test_route_set do
       get "/set_session_value"

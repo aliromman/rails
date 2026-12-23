@@ -1,3 +1,11 @@
+*   Build the `LookupContext` of an `ActionController::API` controller when it's
+    first used, rather than before every action.
+
+    Its details, such as the locale, are then those of that moment instead of the
+    start of the action.
+
+    *Ali Romman*
+
 *   Introduce `label_text` form helper
 
     Generate the text-only label contents for a field:

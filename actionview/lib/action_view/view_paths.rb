@@ -8,7 +8,7 @@ module ActionView
       ActionView::PathRegistry.set_view_paths(self, ActionView::PathSet.new.freeze)
     end
 
-    delegate :template_exists?, :any_templates?, :view_paths, :formats, :formats=,
+    delegate :template_exists?, :any_templates?, :view_paths, :formats,
              :locale, :locale=, to: :lookup_context
 
     module ClassMethods
@@ -96,7 +96,19 @@ module ActionView
     # details. Check ActionView::LookupContext for more information.
     def lookup_context
       @_lookup_context ||=
-        ActionView::LookupContext.new(self.class._view_paths, details_for_lookup, _prefixes)
+        ActionView::LookupContext.new(self.class._view_paths, details_for_lookup, _prefixes).tap do |lookup_context|
+          lookup_context.formats = @_lookup_formats if @_lookup_formats
+        end
+    end
+
+    # Kept until the LookupContext is built: controllers set the formats for every
+    # action, and many never look up a template.
+    def formats=(values) # :nodoc:
+      if @_lookup_context
+        @_lookup_context.formats = values
+      else
+        @_lookup_formats = values
+      end
     end
 
     def details_for_lookup

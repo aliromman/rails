@@ -1,3 +1,11 @@
+*   Don't reload classes and routes in development if only views changed.
+
+    Saving a template clears the view caches, but no longer unloads the
+    application's classes, and so doesn't run the `to_prepare` and class unload
+    callbacks of the reloader.
+
+    *Ali Romman*
+
 *   Add `--package-manager` option to `rails new`.
 
     Choose Yarn (the default), npm, or pnpm for new applications that use Node.js

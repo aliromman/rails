@@ -55,5 +55,46 @@ module ApplicationTests
         assert_equal "After!", last_response.body.strip
       end
     end
+
+    test "classes and routes are only reloaded if more than views changed" do
+      app_file "app/views/pages/show.html.erb", "<%= render 'item' %>"
+      app_file "app/views/pages/_item.html.erb", "One <%= Item.name %>"
+      app_file "app/models/item.rb", "class Item; end"
+
+      with_rails_env("development") do
+        require "#{app_path}/config/environment"
+
+        prepared = 0
+        ActiveSupport::Reloader.to_prepare { prepared += 1 }
+
+        get "/pages/foo"
+        assert_equal "One Item", last_response.body.squish
+        controller = PagesController
+
+        app_file "app/views/pages/_item.html.erb", "Two <%= Item.name %>"
+        get "/pages/foo"
+        assert_equal "Two Item", last_response.body.squish
+
+        app_file "app/views/pages/_item.html+phone.erb", ""
+        app_file "app/views/application/_item.html.erb", "Three <%= Item.name %>"
+        File.delete("#{app_path}/app/views/pages/_item.html.erb")
+        get "/pages/foo"
+        assert_equal "Three Item", last_response.body.squish
+
+        assert_same controller, PagesController
+        assert_equal 0, prepared
+
+        app_file "app/views/application/_item.html.erb", "Four <%= Item.name %>"
+        app_file "app/models/item.rb", "class Item; def self.name = 'changed'; end"
+        get "/pages/foo"
+        assert_equal "Four changed", last_response.body.squish
+        assert_not_same controller, PagesController
+        assert_equal 1, prepared
+
+        get "/pages/foo"
+        assert_equal "Four changed", last_response.body.squish
+        assert_equal 1, prepared
+      end
+    end
   end
 end

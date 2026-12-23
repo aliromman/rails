@@ -1,3 +1,23 @@
+*   Check the root directory of `ActionDispatch::Static` for new files at most once
+    a second.
+
+    A file added to the top level of the directory while the app runs can take
+    that long to be served.
+
+    *Ali Romman*
+
+*   Don't send an encrypted cookie back when its data didn't change.
+
+    Encrypting the same data twice gives two messages, so the cookie store sent
+    the session cookie with every response to a request that read the session.
+    The message that the request sent is now kept if it holds the same data for
+    the same purpose, was encrypted with the current secret, and has no expiry.
+
+    As with signed and plain cookies, changing only the attributes of the cookie,
+    such as its domain, doesn't send it again either.
+
+    *Ali Romman*
+
 *   Remove the deprecated `config.action_controller.raise_on_open_redirects`.
 
     Use `config.action_controller.action_on_open_redirect = :raise` to block
