@@ -301,7 +301,7 @@ module ActiveRecord
       2.times { assert_equal 1, klass.where(id: [1, 2]).extending(override).to_a.size }
 
       klass.where(id: [1, 2]).delete_all
-      klass.insert_all!([{ id: 1 }, { id: 2 }])
+      klass.create!([{ id: 1 }, { id: 2 }])
       assert_equal 1, klass.where(id: [1, 2]).extending(override).delete_all
     end
 

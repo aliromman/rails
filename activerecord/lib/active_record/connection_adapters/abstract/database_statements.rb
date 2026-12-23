@@ -342,7 +342,7 @@ module ActiveRecord
         end
         return insert(yield, name, returning: returning) unless sql
 
-        intent = QueryIntent.new(adapter: self, raw_sql: sql, name: name, binds: binds, prepare: prepare, allow_retry: allow_retry)
+        intent = QueryIntent.new(adapter: self, raw_sql: sql, name: name, binds: binds, prepare: prepare, allow_retry: allow_retry, write_query: true)
         returning_column_values(_exec_insert(intent, returning: []))
       end
 
@@ -353,7 +353,7 @@ module ActiveRecord
       def update_compiled(key, binds, name) # :nodoc:
         sql, binds, prepare, allow_retry = compile_write_once(key, binds) { yield true }
         intent = if sql
-          QueryIntent.new(adapter: self, raw_sql: sql, name: name, binds: binds, prepare: prepare, allow_retry: allow_retry)
+          QueryIntent.new(adapter: self, raw_sql: sql, name: name, binds: binds, prepare: prepare, allow_retry: allow_retry, write_query: true)
         else
           QueryIntent.new(adapter: self, arel: yield(false), name: name)
         end
