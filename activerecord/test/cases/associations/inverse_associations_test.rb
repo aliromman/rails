@@ -466,6 +466,8 @@ class InverseHasManyTests < ActiveRecord::TestCase
   end
 
   if current_adapter?(:SQLite3Adapter)
+    skip_under_ractor_proxy :test_loaded_child_whose_key_differs_in_case_gets_the_key_of_the_parent
+
     def test_loaded_child_whose_key_differs_in_case_gets_the_key_of_the_parent
       connection = ActiveRecord::Base.lease_connection
       connection.create_table(:nocase_interests, force: true) { |t| t.string :human_name, collation: "NOCASE" }
